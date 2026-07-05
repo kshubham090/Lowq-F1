@@ -1,0 +1,25 @@
+# Node / frontend
+node_modules/
+frontend/dist/
+*.local
+
+# Python / backend
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment & secrets — never commit credentials
+.env
+backend/.env
+frontend/.env
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Pipeline outputs (Phase 2+): trained splats, harvested images, tilesets
+data/
+outputs/
