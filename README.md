@@ -45,7 +45,7 @@ Everything in the stack is open source or open data. See [docs/RESEARCH.md](docs
 
 | Phase | Goal | Status |
 |-------|------|--------|
-| **1** | Interactive globe: CesiumJS + search + OpenSky live flight layer + polygon region-select tool | 🔜 up next |
+| **1** | Interactive globe: CesiumJS + search + OpenSky live flight layer + polygon region-select tool | ✅ scaffolded |
 | **2** | Manual reconstruction pipeline: photo folder in → georeferenced splat rendered on the globe. One photo-rich landmark as showcase | planned |
 | **3** | Automated image harvesting (Mapillary / Wikimedia / Flickr-CC) + async job queue + per-region coverage heatmap | planned |
 | **4** | Semantic layer: LangSplat open-vocabulary tagging, splat chunk registration & merging (Graph-GSReg-style), community photo uploads | planned |
@@ -74,12 +74,28 @@ Full details, paper links, and rationale for every choice: **[docs/RESEARCH.md](
 
 ## Getting started
 
-> Phase 1 scaffolding not yet committed — this section will grow as the code lands.
+Prerequisites: Node.js 20+, Python 3.11+. No credentials required to run — everything degrades gracefully (OSM tiles without a Cesium ion token, anonymous rate-limited OpenSky without an API client).
 
-Planned prerequisites:
-- Node.js 20+ (frontend), Python 3.11+ (backend/pipeline)
-- A CUDA-capable GPU for the reconstruction worker (Phase 2+)
-- Free API credentials: [Cesium ion](https://ion.cesium.com/), [OpenSky](https://opensky-network.org/), [Mapillary](https://www.mapillary.com/developer)
+**Backend** (terminal 1):
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+# optional: copy .env.example to .env and add OpenSky OAuth2 credentials
+.venv\Scripts\uvicorn app.main:app --port 8000
+```
+
+**Frontend** (terminal 2):
+```powershell
+cd frontend
+npm install
+# optional: copy .env.example to .env and add a free Cesium ion token for world terrain
+npm run dev
+```
+
+Open http://localhost:5173 — spin the globe, search a place, watch live aircraft (zoom in below ~40° viewport width), and draw a region with the **Select region** tool (click vertices, double-click to finish).
+
+Optional free credentials for better data: [Cesium ion](https://ion.cesium.com/) (terrain), [OpenSky](https://opensky-network.org/) (higher flight-data rate limits), [Mapillary](https://www.mapillary.com/developer) (Phase 3).
 
 ## Contributing / philosophy
 
