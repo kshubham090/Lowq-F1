@@ -18,17 +18,23 @@ TOKEN_URL = (
 STATES_URL = "https://opensky-network.org/api/states/all"
 
 # One shared cache: viewport queries from all clients reuse recent results.
+# Global (no-bbox) queries cost 4x rate-limit credits, so they cache longer.
 _CACHE_TTL_SECONDS = 10.0
+_GLOBAL_CACHE_TTL_SECONDS = 30.0
 _cache: dict[tuple, tuple[float, dict]] = {}
+_GLOBAL_KEY = ("global",)
 
 _token: str | None = None
 _token_expires_at: float = 0.0
 
 # OpenSky's state vector is a positional array; these are the fields we keep.
+# `category` (17) is only present when the request passes extended=true.
 _STATE_FIELDS = {
     "icao24": 0,
     "callsign": 1,
     "origin_country": 2,
+    "time_position": 3,
+    "last_contact": 4,
     "longitude": 5,
     "latitude": 6,
     "baro_altitude": 7,
@@ -37,6 +43,9 @@ _STATE_FIELDS = {
     "true_track": 10,
     "vertical_rate": 11,
     "geo_altitude": 13,
+    "squawk": 14,
+    "position_source": 16,
+    "category": 17,
 }
 
 
@@ -71,7 +80,11 @@ async def _get_token(client: httpx.AsyncClient) -> str | None:
 def _parse_states(raw: dict[str, Any]) -> dict[str, Any]:
     flights = []
     for state in raw.get("states") or []:
-        flight = {name: state[idx] for name, idx in _STATE_FIELDS.items()}
+        # Guard the index: rows without ADS-B category data can be shorter.
+        flight = {
+            name: (state[idx] if idx < len(state) else None)
+            for name, idx in _STATE_FIELDS.items()
+        }
         if flight["longitude"] is None or flight["latitude"] is None:
             continue
         if flight["callsign"]:
@@ -81,30 +94,51 @@ def _parse_states(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 async def fetch_flights(
-    lamin: float, lomin: float, lamax: float, lomax: float
+    lamin: float | None = None,
+    lomin: float | None = None,
+    lamax: float | None = None,
+    lomax: float | None = None,
 ) -> dict[str, Any]:
-    """Fetch live state vectors for a bounding box, with a short TTL cache."""
-    # Round the bbox so tiny camera moves hit the cache instead of the API.
-    key = (round(lamin, 1), round(lomin, 1), round(lamax, 1), round(lomax, 1))
+    """Fetch live state vectors, globally or for a bounding box, with a TTL cache.
+
+    Pass no bbox for every aircraft OpenSky currently tracks (~8-12k). Global
+    results are cached longer and, because they are expensive, a stale global
+    snapshot is served if OpenSky errors rather than failing the request.
+    """
+    is_global = lamin is None
+    if is_global:
+        key = _GLOBAL_KEY
+        params: dict[str, Any] = {}
+        ttl = _GLOBAL_CACHE_TTL_SECONDS
+    else:
+        # Round the bbox so tiny camera moves hit the cache instead of the API.
+        key = (round(lamin, 1), round(lomin, 1), round(lamax, 1), round(lomax, 1))
+        params = {"lamin": key[0], "lomin": key[1], "lamax": key[2], "lomax": key[3]}
+        ttl = _CACHE_TTL_SECONDS
+    params["extended"] = "true"  # include the aircraft-category field
+
     now = time.monotonic()
     cached = _cache.get(key)
     if cached and cached[0] > now:
         return cached[1]
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        headers = {}
-        token = await _get_token(client)
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        resp = await client.get(
-            STATES_URL,
-            params={"lamin": key[0], "lomin": key[1], "lamax": key[2], "lomax": key[3]},
-            headers=headers,
-        )
-        resp.raise_for_status()
-        data = _parse_states(resp.json())
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            headers = {}
+            token = await _get_token(client)
+            if token:
+                headers["Authorization"] = f"Bearer {token}"
+            resp = await client.get(STATES_URL, params=params, headers=headers)
+            resp.raise_for_status()
+            data = _parse_states(resp.json())
+    except httpx.HTTPError:
+        if is_global and cached:
+            # Rate-limited or unreachable: an aging global picture beats none.
+            _cache[key] = (now + ttl, cached[1])
+            return cached[1]
+        raise
 
-    _cache[key] = (now + _CACHE_TTL_SECONDS, data)
+    _cache[key] = (now + ttl, data)
     # Keep the cache from growing without bound as users pan around.
     if len(_cache) > 256:
         for stale in [k for k, v in _cache.items() if v[0] <= now]:
