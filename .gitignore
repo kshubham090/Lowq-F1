@@ -23,6 +23,7 @@ Thumbs.db
 # Pipeline outputs (Phase 2+): trained splats, harvested images, tilesets
 data/
 outputs/
+backend/target/
 
 # Local Claude Code session settings
 .claude/

@@ -9,9 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "cesium": "^1.120.0",
+    "@mkkellogg/gaussian-splats-3d": "^0.4.7",
+    "cesium": "^1.143.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "three": "^0.185.1"
   },
   "devDependencies": {
     "@types/react": "^18.3.3",

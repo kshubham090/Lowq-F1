@@ -2,3 +2,6 @@ fastapi>=0.115
 uvicorn[standard]>=0.30
 httpx>=0.27
 python-dotenv>=1.0
+# Phase 2 pipeline (EXIF GPS + georeferencing math)
+pillow>=10.0
+numpy>=1.26
